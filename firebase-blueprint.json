@@ -1,0 +1,175 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private authenticated user profile and player preferences.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "autoplay": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "email", "photoURL", "autoplay", "createdAt", "updatedAt"]
+    },
+    "Song": {
+      "title": "Song",
+      "description": "User-uploaded song metadata document stored in Firestore.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "artist": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "album": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "genre": {
+          "type": "string",
+          "enum": [
+            "Pop",
+            "Hip-Hop/Rap",
+            "R&B/Soul",
+            "Rock",
+            "Electronic",
+            "Alternative",
+            "Lo-Fi",
+            "Jazz",
+            "Acoustic",
+            "Classical",
+            "Soundtrack",
+            "Other"
+          ]
+        },
+        "duration": {
+          "type": "number"
+        },
+        "coverUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "pattern": "^$|^(https?://|/src/assets/images/)"
+        },
+        "audioUrl": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "pattern": "^(https?://|/api/audio/)"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "title",
+        "artist",
+        "album",
+        "genre",
+        "duration",
+        "coverUrl",
+        "audioUrl",
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Playlist": {
+      "title": "Playlist",
+      "description": "User-managed playlist containing an ordered list of up to 50 song IDs.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "coverUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "pattern": "^$|^(https?://|/src/assets/images/)"
+        },
+        "songIds": {
+          "type": "array"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["name", "description", "coverUrl", "songIds", "ownerId", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile documents accessible only by the authenticated owner."
+    },
+    "/songs/{songId}": {
+      "schema": { "$ref": "#/entities/Song" },
+      "description": "User-uploaded song metadata documents scoped by ownerId."
+    },
+    "/playlists/{playlistId}": {
+      "schema": { "$ref": "#/entities/Playlist" },
+      "description": "User playlists supporting full CRUD operations, scoped by ownerId."
+    }
+  }
+}

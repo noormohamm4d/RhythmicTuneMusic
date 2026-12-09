@@ -1,0 +1,6 @@
+{
+  "name": "RhythmicTunes",
+  "description": "Your Melodic Companion — browse curated tracks, play music with an expandable studio player, manage playlists, search your library, and upload songs with cloud sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

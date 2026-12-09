@@ -1,0 +1,198 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Hardened Global Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isVerifiedUser() && request.auth.uid == uid;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidGenre(genre) {
+      return genre in [
+        'Pop',
+        'Hip-Hop/Rap',
+        'R&B/Soul',
+        'Rock',
+        'Electronic',
+        'Alternative',
+        'Lo-Fi',
+        'Jazz',
+        'Acoustic',
+        'Classical',
+        'Soundtrack',
+        'Other'
+      ];
+    }
+
+    function isValidCoverUrl(url) {
+      return url is string &&
+        url.size() <= 500 &&
+        url.matches('^$|^(https?://|/src/assets/images/).*');
+    }
+
+    function isValidAudioUrl(url) {
+      return url is string &&
+        url.size() >= 1 &&
+        url.size() <= 500 &&
+        url.matches('^(https?://|/api/audio/).*');
+    }
+
+    // Validation Blueprints (verbatim constraints from firebase-blueprint.json)
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'photoURL', 'autoplay', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'autoplay', 'createdAt', 'updatedAt']) &&
+        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid == request.auth.uid &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        data.email is string && data.email.size() <= 254 &&
+        data.photoURL is string && data.photoURL.size() <= 500 &&
+        data.autoplay is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSong(data) {
+      return data.keys().hasAll([
+          'title', 'artist', 'album', 'genre', 'duration',
+          'coverUrl', 'audioUrl', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'title', 'artist', 'album', 'genre', 'duration',
+          'coverUrl', 'audioUrl', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.artist is string && data.artist.size() >= 1 && data.artist.size() <= 100 &&
+        data.album is string && data.album.size() >= 1 && data.album.size() <= 120 &&
+        data.genre is string && isValidGenre(data.genre) &&
+        data.duration is number && data.duration >= 1 && data.duration <= 7200 &&
+        isValidCoverUrl(data.coverUrl) &&
+        isValidAudioUrl(data.audioUrl) &&
+        data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPlaylist(data) {
+      return data.keys().hasAll([
+          'name', 'description', 'coverUrl', 'songIds', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'name', 'description', 'coverUrl', 'songIds', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.description is string && data.description.size() <= 300 &&
+        isValidCoverUrl(data.coverUrl) &&
+        data.songIds is list && data.songIds.size() <= 50 &&
+        (data.songIds.size() == 0 || data.songIds[0] is string) &&
+        data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Collection 1: Private User Profiles (PII strictly isolated to owner)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == userId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'autoplay', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['autoplay', 'updatedAt'])
+        );
+      allow delete: if isValidId(userId) && isOwner(userId);
+    }
+
+    // Collection 2: User-Uploaded Songs (strictly owner-scoped)
+    match /songs/{songId} {
+      allow get: if isValidId(songId) &&
+        isVerifiedUser() &&
+        existing().ownerId == request.auth.uid;
+      allow list: if isVerifiedUser() &&
+        existing().ownerId == request.auth.uid;
+      allow create: if isValidId(songId) &&
+        isVerifiedUser() &&
+        isValidSong(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(songId) &&
+        isVerifiedUser() &&
+        isValidSong(incoming()) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'artist', 'album', 'genre', 'duration', 'coverUrl', 'audioUrl', 'updatedAt'
+          ])
+        );
+      allow delete: if isValidId(songId) &&
+        isVerifiedUser() &&
+        existing().ownerId == request.auth.uid;
+    }
+
+    // Collection 3: User Playlists (full CRUD, strictly owner-scoped)
+    match /playlists/{playlistId} {
+      allow get: if isValidId(playlistId) &&
+        isVerifiedUser() &&
+        existing().ownerId == request.auth.uid;
+      allow list: if isVerifiedUser() &&
+        existing().ownerId == request.auth.uid;
+      allow create: if isValidId(playlistId) &&
+        isVerifiedUser() &&
+        isValidPlaylist(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(playlistId) &&
+        isVerifiedUser() &&
+        isValidPlaylist(incoming()) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'coverUrl', 'songIds', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'coverUrl', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['songIds', 'updatedAt'])
+        );
+      allow delete: if isValidId(playlistId) &&
+        isVerifiedUser() &&
+        existing().ownerId == request.auth.uid;
+    }
+  }
+}
